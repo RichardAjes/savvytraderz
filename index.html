@@ -115,6 +115,23 @@ img.shot{cursor:zoom-in}
 .rep{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
 .rxbar{gap:6px}.rx{min-height:36px;padding:4px 11px;font-size:17px;cursor:pointer}
 .cmt{padding:8px 0;border-bottom:1px solid var(--line)}.cmtx{white-space:pre-wrap;word-break:break-word;margin-top:2px}
+
+.story{max-width:760px}
+.bpill{display:inline-block;padding:3px 12px;border-radius:999px;font-size:13px;font-weight:600;margin:2px 0 18px;border:1px solid currentColor}
+.b-bullish{color:var(--up)}.b-bearish{color:var(--dn)}.b-neutral{color:var(--mut)}
+.sp{display:flex;gap:14px;position:relative;padding-bottom:26px}
+.sp:not(:last-child)::before{content:'';position:absolute;left:15px;top:38px;bottom:4px;width:2px;background:var(--line)}
+.spn{flex:none;width:32px;height:32px;border-radius:50%;background:var(--acc);color:#1a1409;font-weight:700;display:flex;align-items:center;justify-content:center;z-index:1}
+.spb{flex:1;min-width:0}.spb h3{margin:4px 0 8px;font-size:19px;line-height:1.3}
+.spt{white-space:pre-wrap;word-break:break-word;line-height:1.7;margin:0 0 12px;font-size:16px}
+.spb figure{margin:0 0 14px}
+.spb figure .shot,.fe .shot{display:block;width:100%;height:auto;max-height:none;margin:0;border-radius:10px;border:1px solid var(--line)}
+.pe{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.peh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pe input,.pe textarea{width:100%;margin-bottom:8px}
+.fe{position:relative;margin:0 0 10px}
+.fe .x{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:18px;cursor:pointer;padding:0}
+body.noai .aichat{display:none}body.noai .two:has(>.aichat){display:block}
 </style></head>
 <body><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.108.2"></script>
@@ -230,12 +247,17 @@ function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL
  for(const w of [1400,1100,900,700]){const sc=Math.min(1,w/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
   for(const q of [.7,.55,.4]){const d=c.toDataURL('image/jpeg',q);if(d.length<190000)return res(d)}}rej(new Error('big'))};im.onerror=()=>rej(new Error('bad'));im.src=u})}
 
-const planImgIds=P=>P.imgs&&P.imgs.length?P.imgs:[P.id];
-async function addDraftImgs(fs){const d=U.draft;if(!d)return;U.err='';d.bias=$('#dbias').value;d.text=$('#dtext').value;const room=5-d.imgs.length;if(fs.length>room)U.err='Only 5 screenshots per plan. Extra files were skipped.';
- for(const f of fs.slice(0,room)){try{d.imgs.push(await shrink(f))}catch(e){U.err='Could not read '+f.name+'. Try a PNG or JPEG.'}}render()}
-async function addPlanImgs(fs){const P=shown();if(!P||locked(P))return;U.err='';const ids=planImgIds(P).slice(),room=5-ids.length;if(fs.length>room)U.err='Only 5 screenshots per plan. Extra files were skipped.';
- for(const f of fs.slice(0,room)){try{const k=P.id+'_'+uid();await storeImg(k,await shrink(f));ids.push(k)}catch(e){U.err='Could not save '+f.name+'. Try a PNG or JPEG.'}}
- P.imgs=ids;putPlan(P);render()}
+const partsOf=P=>P.parts&&P.parts.length?P.parts:[{h:'',text:P.text||'',imgs:P.imgs&&P.imgs.length?P.imgs:[P.id]}];
+const planImgIds=P=>partsOf(P).flatMap(p=>p.imgs||[]);
+const ensureParts=P=>{if(!P.parts||!P.parts.length)P.parts=partsOf(P).map(p=>({h:p.h,text:p.text,imgs:[...p.imgs]}));return P.parts};
+const syncPlan=P=>{const ps=ensureParts(P);P.text=ps.map(p=>[p.h,p.text].filter(Boolean).join('\n')).filter(Boolean).join('\n\n');P.imgs=ps.flatMap(p=>p.imgs||[])};
+const PH=['The big picture','Key levels','Scenarios','What invalidates the idea'];
+const biasSel=(p,b,ro)=>`<select id="${p}bias" style="margin-bottom:10px" ${ro?'disabled':''}>${['','Bullish','Bearish','Neutral'].map(x=>`<option value="${x}"${b===x?' selected':''}>${x||'Bias: not set'}</option>`).join('')}</select>`;
+const storyV=(bias,parts,src)=>`<div class="story">${bias?`<span class="bpill b-${esc(bias.toLowerCase())}">${bias==='Bullish'?'▲':bias==='Bearish'?'▼':'●'} ${esc(bias)}</span>`:''}${parts.map((p,i)=>`<section class="sp"><div class="spn">${i+1}</div><div class="spb">${p.h?`<h3>${esc(p.h)}</h3>`:''}${p.text?`<p class="spt">${esc(p.text)}</p>`:''}${(p.imgs||[]).map(k=>`<figure><img class="shot" ${src(k)} alt=""></figure>`).join('')}</div></section>`).join('')}</div>`;
+const partEd=(parts,pre,src)=>parts.map((p,i)=>`<div class="pe"><div class="peh"><b>Part ${i+1}</b>${parts.length>1?`<button class="x" data-a="${pre==='d'?'rmpart':'prmpart'}" data-v="${i}" title="Remove this part">×</button>`:''}</div><input id="${pre}h_${i}" value="${esc(p.h||'')}" placeholder="Heading, e.g. ${PH[i%PH.length]}"><textarea id="${pre}t_${i}" rows="5" placeholder="Tell this part of the story. Screenshots you add go right below this text.">${esc(p.text||'')}</textarea>${(p.imgs||[]).map((k,j)=>`<figure class="fe"><img class="shot" ${src(k)} alt=""><button class="x" data-a="${pre==='d'?'rmdraft':'rmpimg'}" data-v="${i}|${j}" title="Remove screenshot">×</button></figure>`).join('')}<label class="btn">Add screenshots below this text<input id="${pre}img_${i}" type="file" accept="image/*" multiple hidden></label></div>`).join('');
+function syncDraft(){const d=U.draft;if(!d)return;const b=$('#dbias');if(b)d.bias=b.value;d.parts.forEach((p,i)=>{const h=$('#dh_'+i),t=$('#dt_'+i);if(h)p.h=h.value;if(t)p.text=t.value})}
+async function addDraftImgs(i,fs){const d=U.draft;if(!d||!d.parts[i])return;syncDraft();U.err='';for(const f of fs){try{d.parts[i].imgs.push(await shrink(f))}catch(e){U.err='Could not read '+f.name+'. Try a PNG or JPEG.'}}render()}
+async function addPartImgs(i,fs){const P=shown();if(!P||locked(P))return;const ps=ensureParts(P);if(!ps[i])return;U.err='';for(const f of fs){try{const k=P.id+'_'+uid();await storeImg(k,await shrink(f));ps[i].imgs.push(k)}catch(e){U.err='Could not save '+f.name+'. Try a PNG or JPEG.'}}syncPlan(P);putPlan(P);render()}
 /* click any screenshot to view it full size (arrows / swipe-free, Esc to close) */
 (function(){let L=[],i=0,box;
  const show=()=>{box.querySelector('img').src=L[i].src;box.querySelector('.lbc').textContent=L.length>1?(i+1)+' / '+L.length:'';box.classList.toggle('one',L.length<2)};
@@ -291,13 +313,13 @@ function planV(){const all=plansFor(U.sym),P=shown(),d=U.draft&&U.draft.sym===U.
  const topH=`<div class="chips">${S.cfg.instruments.map(i=>`<button class="chip ${i===U.sym?'on':''}" data-a="sym" data-v="${esc(i)}">${esc(i)}</button>`).join('')}</div>
 <div class="row" style="margin-bottom:14px"><input id="newsym" placeholder="Add pair, e.g. USDJPY" style="width:190px"><button class="btn" data-a="addsym">Add pair</button><button class="btn" data-a="rmsym">Remove ${esc(U.sym)}</button></div>`;
  let body='';
- if(d)body=`<div class="card"><h2>New ${esc(U.sym)} plan</h2>${fields(d.bias,d.text,false,'d')}<p class="note">TradingView screenshots (at least 1 required, up to 5). Tap a screenshot to enlarge it.</p><div class="gal">${d.imgs.map((x,i)=>`<div class="gi"><img class="shot" src="${x}" alt=""><button class="x" data-a="rmdraft" data-v="${i}" title="Remove">×</button></div>`).join('')}</div><div class="row" style="margin:8px 0">${d.imgs.length>=5?'<span class="note">Maximum of 5 reached.</span>':`<label class="btn">${d.imgs.length?'Add more':'Upload'} screenshots (${d.imgs.length}/5)<input id="dimg" type="file" accept="image/*" multiple hidden></label>`}</div><div class="row"><button class="btn p" data-a="saveplan" ${d.imgs.length?'':'disabled'}>Save plan</button><button class="btn" data-a="canceldraft">Cancel</button></div></div>`;
+ if(d)body=`<div class="card"><h2>New ${esc(U.sym)} plan</h2><p class="note">Write your plan as a story, part by part. Add screenshots under the text they explain.</p>${biasSel('d',d.bias,false)}${partEd(d.parts,'d',k=>`src="${k}"`)}<div class="row" style="margin:10px 0"><button class="btn" data-a="addpart">+ Add next part</button></div><div class="row"><button class="btn p" data-a="saveplan" ${d.parts.some(p=>p.imgs.length)?'':'disabled'}>Save plan</button><button class="btn" data-a="canceldraft">Cancel</button></div></div>`;
  else if(!P)body=`<div class="card"><h2>${esc(U.sym)}</h2><p class="note">No plan yet.</p><button class="btn p" data-a="newplan">New plan</button></div>`;
  else{const lk=locked(P);P.chat??=[];
   const chat=P.chat.map(m=>`<div class="msg ${m.role==='user'?'u':'ai'}">${esc(m.content)}</div>`).join('')+(U.stream!==null?`<div class="msg ai" id="stream">${esc(U.stream)||'Thinking…'}</div>`:'');
-  body=`<div class="two"><div class="card"><h2>${esc(U.sym)} plan</h2><p class="note">${P.closedAt?'Closed':'Active'} · saved ${D(P.savedAt)} · ${lk?'locked since '+D(P.savedAt+LOCK):'editable until '+D(P.savedAt+LOCK)}</p>${fields(P.bias,P.text,lk,'p')}<div class="gal">${planImgIds(P).map(k=>`<div class="gi"><img class="shot" data-id="${k}" alt="">${!lk&&planImgIds(P).length>1?`<button class="x" data-a="rmshot" data-v="${k}" title="Remove">×</button>`:''}</div>`).join('')}</div><p class="note">Tap a screenshot to enlarge it.</p>
-  <div class="row" style="margin-top:10px">${lk||planImgIds(P).length>=5?'':`<label class="btn">Add screenshots (${planImgIds(P).length}/5)<input id="pimg" type="file" accept="image/*" multiple hidden></label>`}<button class="btn" data-a="newplan">${P.closedAt?'New plan':'Plan exhausted: open new'}</button>${P!==all[0]?'<button class="btn" data-a="latest">Back to latest</button>':''}<button class="btn" data-a="shareplan">Share plan</button></div></div>
-  <div class="card"><h2>Discuss with Claude</h2>${sample?`<div class="msgs">${chat||'<p class="note">Ask about the drivers, levels or scenarios for this pair.</p>'}</div>${lk?'<p class="note">This plan is locked, so chat is read-only.</p>':`<textarea id="q" rows="3" placeholder="What is the story on ${esc(U.sym)} this week?"></textarea><div class="row" style="margin-top:8px"><button class="btn p" data-a="send" ${U.busy?'disabled':''}>Send</button>${P.chat.length?'<button class="btn" data-a="clearchat">Clear</button>':''}</div>`}`:'<p class="note">AI chat is coming soon.</p>'}</div></div>`}
+  body=`<div class="two"><div class="card"><h2>${esc(U.sym)} plan</h2><p class="note">${P.closedAt?'Closed':'Active'} · saved ${D(P.savedAt)} · ${lk?'locked since '+D(P.savedAt+LOCK):'editable until '+D(P.savedAt+LOCK)}</p>${(U.pedit===P.id&&!lk)?`${biasSel('p',P.bias,false)}${partEd(ensureParts(P),'p',k=>`data-id="${k}"`)}<div class="row"><button class="btn" data-a="paddpart">+ Add next part</button><button class="btn p" data-a="pdone">Done editing</button></div>`:storyV(P.bias,partsOf(P),k=>`data-id="${k}"`)}
+  <div class="row" style="margin-top:10px">${lk||U.pedit===P.id?'':'<button class="btn" data-a="pedit">Edit plan</button>'}<button class="btn" data-a="newplan">${P.closedAt?'New plan':'Plan exhausted: open new'}</button>${P!==all[0]?'<button class="btn" data-a="latest">Back to latest</button>':''}<button class="btn" data-a="shareplan">Share plan</button></div></div>
+  <div class="card aichat"><h2>Discuss with Claude</h2>${sample?`<div class="msgs">${chat||'<p class="note">Ask about the drivers, levels or scenarios for this pair.</p>'}</div>${lk?'<p class="note">This plan is locked, so chat is read-only.</p>':`<textarea id="q" rows="3" placeholder="What is the story on ${esc(U.sym)} this week?"></textarea><div class="row" style="margin-top:8px"><button class="btn p" data-a="send" ${U.busy?'disabled':''}>Send</button>${P.chat.length?'<button class="btn" data-a="clearchat">Clear</button>':''}</div>`}`:'<p class="note">AI chat is coming soon.</p>'}</div></div>`}
  const hist=all.filter(p=>p!==P);
  const h=hist.length?`<div class="card"><h2>Plan history</h2><div class="sc"><table><tr><th>Saved</th><th>Bias</th><th>Status</th><th></th></tr>${hist.map(p=>`<tr><td>${D(p.savedAt)}</td><td>${esc(p.bias||'-')}</td><td>${p.closedAt?'Closed':'Active'}${locked(p)?', locked':''}</td><td><button class="btn" data-a="view" data-v="${p.id}">Open</button></td></tr>`).join('')}</table></div></div>`:'';
  return topH+body+h}
@@ -404,10 +426,10 @@ function cal(a,s){const b=new Date();b.setDate(1);b.setMonth(b.getMonth()+U.cal)
 const linkedIds=()=>{const L=S.links||[],out=new Set(L.filter(l=>l.from===ME).map(l=>l.to));return[...new Set(L.filter(l=>l.to===ME&&out.has(l.from)).map(l=>l.from))]};
 async function shareDoc(o){if(!db||!ME)return;const aud=linkedIds();if(!aud.length){U.err='Link at least one friend first. See Linked friends in this tab.';return render()}
  try{await db.collection('feed').doc(o.kind==='journey'?'j_'+ME:'f'+uid()).set({...o,by:ME,ts:Date.now(),aud});U.ok='Shared with your linked friends.'}catch(e){U.err='Sharing failed. Please try again.'}render()}
-async function sharePlan(){const P=shown();if(!P)return;const imgs=[];
- for(const k of planImgIds(P)){let d=getImg(k);if(!d&&C2){try{const x=await C2.doc(k).get();d=x.exists?x.data().d:null;if(d)IMG[k]=d}catch(e){}}if(d)imgs.push(d)}
- if(!imgs.length){U.err='The screenshots are still loading. Try again in a moment.';return render()}
- shareDoc({kind:'plan',sym:P.sym,bias:P.bias||'',text:String(P.text||'').slice(0,3000),img:imgs[0],imgs})}
+async function sharePlan(){const P=shown();if(!P)return;const parts=[];
+ for(const q of partsOf(P)){const imgs=[];for(const k of q.imgs||[]){let d=getImg(k);if(!d&&C2){try{const x=await C2.doc(k).get();d=x.exists?x.data().d:null;if(d)IMG[k]=d}catch(e){}}if(d)imgs.push(d)}parts.push({h:q.h||'',text:String(q.text||'').slice(0,3000),imgs})}
+ if(!parts.some(q=>q.imgs.length)){U.err='The screenshots are still loading. Try again in a moment.';return render()}
+ shareDoc({kind:'plan',sym:P.sym,bias:P.bias||'',text:String(P.text||'').slice(0,3000),parts})}
 function journeyDoc(){const a=acct(),s=stats(a);if(!a.start||!s.n)return null;
  const p=s.pts.map(v=>+((v-a.start)/a.start*100).toFixed(2)),st=Math.max(1,Math.ceil(p.length/60)),pts=p.filter((_,i)=>i%st===0||i===p.length-1);
  return{kind:'journey',n:s.n,wr:s.w/s.n*100,ret:(s.eq-a.start)/a.start*100,avgR:s.avgR,dd:s.dd/a.start*100,pts}}
@@ -427,7 +449,7 @@ function repliesV(x){const R=(S.replies||[]).filter(r=>r.fid===x.id),rx=R.filter
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'&&t.id&&t.id.startsWith('cm_')){e.preventDefault();const b=t.parentElement.querySelector('[data-a="comment"]');b&&b.click()}});
 function feedV(){const f=(S.feed||[]).filter(x=>x.by===ME||!x.aud||x.aud.includes(ME));
  const card=x=>{const who=x.by===ME?'You':(NAMES[x.by]||'A friend'),hd=`<div class="note">${esc(who)} · ${D(x.ts)}${x.by===ME?` <button class="x" data-a="unshare" data-v="${x.id}" aria-label="Remove">×</button>`:''}</div>`;
-  if(x.kind==='plan'){const L=(Array.isArray(x.imgs)&&x.imgs.length?x.imgs:[x.img]).filter(i=>typeof i==='string'&&i.startsWith('data:image/')),im=L.length?`<div class="gal">${L.map(i=>`<div class="gi"><img class="shot" src="${esc(i)}" alt=""></div>`).join('')}</div>`:'';return`<div class="card">${hd}<h2>${esc(x.sym)} plan${x.bias?' · '+esc(x.bias):''}</h2><div class="msg" style="padding:0">${esc(x.text)}</div>${im}${repliesV(x)}</div>`}
+  if(x.kind==='plan'){const ok=i=>typeof i==='string'&&i.startsWith('data:image/'),pts=Array.isArray(x.parts)&&x.parts.length?x.parts.map(q=>({h:q.h,text:q.text,imgs:(q.imgs||[]).filter(ok)})):[{h:'',text:x.text||'',imgs:(Array.isArray(x.imgs)&&x.imgs.length?x.imgs:[x.img]).filter(ok)}];return`<div class="card">${hd}<h2>${esc(x.sym)} plan</h2>${storyV(x.bias,pts,k=>`src="${esc(k)}"`)}${repliesV(x)}</div>`}
   const N=v=>Number(v)||0;return`<div class="card">${hd}<h2>Trading journey</h2><div class="kpis"><div class="k"><span>Return</span><b class="${cl(N(x.ret))}">${SG(N(x.ret))}%</b></div><div class="k"><span>Trades</span><b>${N(x.n)}</b></div><div class="k"><span>Win rate</span><b>${Math.round(N(x.wr))}%</b></div><div class="k"><span>Avg R</span><b>${x.avgR==null?'n/a':F(N(x.avgR))}</b></div><div class="k"><span>Max drawdown</span><b>${F(N(x.dd))}%</b></div></div>${chart((x.pts||[]).map(Number))}${repliesV(x)}</div>`};
  return friendsV()+inviteV()+`<p class="note" style="margin-bottom:12px">Plans and journeys your friends share appear here. Only what you choose to share is visible. Your journal stays private.</p>`+(f.length?f.map(card).join(''):'<p class="note">Nothing shared yet. Use Share plan or Share my journey.</p>')}
 const LINK='https://savvytraderz.netlify.app',SUBJ='Join me on HORC-SAVVY Journal',
@@ -499,17 +521,26 @@ const ACT={...ACT2,
  addtrade:()=>{return addRun();const pnl=parseFloat($('#t_pnl').value);if(isNaN(pnl)){U.err='Enter the P/L for the trade.';return render()}
   putTrade({id:uid(),ts:Date.now(),acc:U.acc,date:$('#t_date').value||today(),sym:$('#t_sym').value,side:$('#t_side').value,session:$('#t_ses').value,pnl,risk:Math.abs(parseFloat($('#t_risk').value))||0,note:$('#t_note').value.trim(),ck:readCk()});render()},
  deltrade:v=>delTrade(v),
- sym:v=>{U.sym=v;U.view=null;U.draft=null;render()},newplan:()=>{U.draft={sym:U.sym,bias:'',text:'',imgs:[]};render()},canceldraft:()=>{U.draft=null;render()},view:v=>{U.view=v;render()},latest:()=>{U.view=null;render()},react:v=>{const[fid,e]=String(v).split('|'),id='r:'+fid+':'+ME+':'+e,has=(S.replies||[]).some(r=>r.id===id),d=db.collection('replies').doc(id);(has?d.delete():d.set({fid,kind:'react',body:e,ts:Date.now()})).catch(()=>{})},comment:v=>{const el=document.getElementById('cm_'+v),t=(el&&el.value||'').trim();if(!t)return;db.collection('replies').doc('c'+uid()).set({fid:v,kind:'comment',body:t.slice(0,500),ts:Date.now()}).then(()=>{if(el)el.value=''}).catch(()=>{})},delcm:v=>{db.collection('replies').doc(v).delete().catch(()=>{})},refreshpx:()=>{autoPrices(true)},reopen:v=>reopenTrade(v),rmdraft:v=>{const d=U.draft;if(!d)return;d.bias=$('#dbias').value;d.text=$('#dtext').value;d.imgs.splice(+v,1);render()},rmshot:v=>{const P=shown(),ids=P?planImgIds(P):[];if(!P||locked(P)||ids.length<2)return;P.imgs=ids.filter(k=>k!==v);putPlan(P);if(C2)C2.doc(v).delete().catch(()=>{});delete IMG[v];render()},saveplan:async()=>{const d=U.draft;if(!d)return;d.bias=$('#dbias').value;d.text=$('#dtext').value;if(!d.imgs||!d.imgs.length){U.err='Upload at least one TradingView screenshot before saving.';return render()};const id='pl'+uid(),prev=plansFor(d.sym)[0];const ids=[];try{for(let i=0;i<d.imgs.length;i++){const k=i?id+'_'+i:id;await storeImg(k,d.imgs[i]);ids.push(k)}}catch(e){U.err='Could not save the screenshot. Try again.';return render()};putPlan({id,sym:d.sym,bias:d.bias,text:d.text,savedAt:Date.now(),closedAt:null,chat:[],imgs:ids});if(prev&&!prev.closedAt){prev.closedAt=Date.now();putPlan(prev)}U.draft=null;U.view=null;render()},
+ sym:v=>{U.sym=v;U.view=null;U.draft=null;render()},newplan:()=>{U.pedit=null;U.draft={sym:U.sym,bias:'',parts:[{h:'',text:'',imgs:[]}]};render()},canceldraft:()=>{U.draft=null;render()},view:v=>{U.view=v;render()},latest:()=>{U.view=null;render()},react:v=>{const[fid,e]=String(v).split('|'),id='r:'+fid+':'+ME+':'+e,has=(S.replies||[]).some(r=>r.id===id),d=db.collection('replies').doc(id);(has?d.delete():d.set({fid,kind:'react',body:e,ts:Date.now()})).catch(()=>{})},comment:v=>{const el=document.getElementById('cm_'+v),t=(el&&el.value||'').trim();if(!t)return;db.collection('replies').doc('c'+uid()).set({fid:v,kind:'comment',body:t.slice(0,500),ts:Date.now()}).then(()=>{if(el)el.value=''}).catch(()=>{})},delcm:v=>{db.collection('replies').doc(v).delete().catch(()=>{})},refreshpx:()=>{autoPrices(true)},reopen:v=>reopenTrade(v),addpart:()=>{syncDraft();U.draft.parts.push({h:'',text:'',imgs:[]});render()},rmpart:v=>{syncDraft();if(U.draft.parts.length>1){U.draft.parts.splice(+v,1);render()}},rmdraft:v=>{syncDraft();const[i,j]=String(v).split('|').map(Number);if(U.draft.parts[i])U.draft.parts[i].imgs.splice(j,1);render()},
+pedit:()=>{const P=shown();if(P&&!locked(P)){ensureParts(P);U.pedit=P.id;render()}},pdone:()=>{U.pedit=null;render()},
+paddpart:()=>{const P=shown();if(!P||locked(P))return;ensureParts(P).push({h:'',text:'',imgs:[]});putPlan(P);render()},
+prmpart:v=>{const P=shown();if(!P||locked(P))return;const ps=ensureParts(P),q=ps[+v];if(!q||ps.length<2)return;if(!confirm('Remove this part and its screenshots?'))return;(q.imgs||[]).forEach(k=>{if(C2)C2.doc(k).delete().catch(()=>{});delete IMG[k]});ps.splice(+v,1);syncPlan(P);putPlan(P);render()},
+rmpimg:v=>{const P=shown();if(!P||locked(P))return;const[i,j]=String(v).split('|').map(Number),ps=ensureParts(P);if(planImgIds(P).length<2){U.err='A plan needs at least one screenshot.';return render()}const k=ps[i]&&ps[i].imgs[j];if(!k)return;ps[i].imgs.splice(j,1);if(C2)C2.doc(k).delete().catch(()=>{});delete IMG[k];syncPlan(P);putPlan(P);render()},
+saveplan:async()=>{const d=U.draft;if(!d)return;syncDraft();if(!d.parts.some(q=>q.imgs.length)){U.err='Add at least one TradingView screenshot before saving.';return render()}
+ const id='pl'+uid(),prev=plansFor(d.sym)[0],parts=[];let n=0;
+ try{for(const q of d.parts){if(!q.h.trim()&&!q.text.trim()&&!q.imgs.length)continue;const ids=[];for(const im of q.imgs){const k=n++?id+'_'+n:id;await storeImg(k,im);ids.push(k)}parts.push({h:q.h.trim(),text:q.text,imgs:ids})}}catch(e){U.err='Could not save the screenshots. Try again.';return render()}
+ const P={id,sym:d.sym,bias:d.bias,parts,savedAt:Date.now(),closedAt:null,chat:[]};syncPlan(P);putPlan(P);if(prev&&!prev.closedAt){prev.closedAt=Date.now();putPlan(prev)}U.draft=null;U.view=null;U.pedit=null;render()},
+
  addsym:()=>{const s=cleanSym($('#newsym').value);if(!s)return;if(!S.cfg.instruments.includes(s))S.cfg.instruments.push(s);U.sym=s;saveCfg()},
  rmsym:()=>{if(S.cfg.instruments.length<2)return;S.cfg.instruments=S.cfg.instruments.filter(i=>i!==U.sym);saveCfg()},
  send,clearchat:()=>{const P=shown();if(P&&!locked(P)){P.chat=[];putPlan(P)}render()},export:exportCSV};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){try{ACT[b.dataset.a]?.(b.dataset.v)}catch(x){console.error(x);U.err='Something went wrong: '+(x.message||x);render()}}});
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='acc'){U.acc=t.value;render()}
- else if(t.id==='pbias'||t.id==='ptext'){const P=shown();if(P&&!locked(P)){P.bias=$('#pbias').value;P.text=$('#ptext').value;putPlan(P)}}
- else if(t.id==='dbias'||t.id==='dtext'){if(U.draft){U.draft.bias=$('#dbias').value;U.draft.text=$('#dtext').value}}
- else if(t.id==='dimg'&&t.files.length){addDraftImgs([...t.files])}
- else if(t.id==='pimg'&&t.files.length){addPlanImgs([...t.files])}
+ else if(t.id==='pbias'||/^p[ht]_\d+$/.test(t.id)){const P=shown();if(P&&!locked(P)){const ps=ensureParts(P),b=$('#pbias');if(b)P.bias=b.value;ps.forEach((q,i)=>{const h=$('#ph_'+i),x=$('#pt_'+i);if(h)q.h=h.value;if(x)q.text=x.value});syncPlan(P);putPlan(P)}}
+ else if(t.id==='dbias'||/^d[ht]_\d+$/.test(t.id)){syncDraft()}
+ else if(/^dimg_\d+$/.test(t.id)&&t.files.length){addDraftImgs(+t.id.slice(5),[...t.files])}
+ else if(/^pimg_\d+$/.test(t.id)&&t.files.length){addPartImgs(+t.id.slice(5),[...t.files])}
  else if(t.id==='t_liq'){$('#liqreq').innerHTML=reqHtml(t.value,{},'ck')}
  else if(t.id==='rv_liq'){$('#rkreq').innerHTML=reqHtml(t.value,(S.trades[U.rev]||{}).ck,'rk')}
  else if(t.id==='t_shot'&&t.files[0]){pickImg(t.files[0],d=>{U.setup=d;const p=$('#t_prev');p.src=d;p.hidden=false})}
@@ -522,7 +553,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!/INPUT|TEX
 
 (async function init(){
  render();try{
- await SB_ready();sample=null;db=await use('db');
+ await SB_ready();sample=null;document.body.classList.add('noai');db=await use('db');
  user=await use('user');let me=null;try{me=user?await user.id():null}catch(e){}ME=me;try{U.accWant=localStorage.getItem('horc_acc_'+me)}catch(e){}if(me){NAMES[me]='You';try{U.myName=(await user.me()).name||''}catch(e){}}
  if(db&&me){C=db.collection('data/users/'+me);C2=db.collection('data/users/'+me+'/img/s');db.collection('links').onSnapshot(q=>{S.links=q.docs.map(d=>({id:d.id,...d.data()}));names();draw()},()=>{});db.collection('replies').onSnapshot(q=>{S.replies=q.docs.map(d=>({id:d.id,...d.data()}));names();draw()},()=>{});db.collection('feed').onSnapshot(q=>{S.feed=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.ts||0)-(a.ts||0));names();draw()},()=>{});let seeded=false;
   C.onSnapshot(q=>{S.trades={};S.plans={};let hasCfg=false;
